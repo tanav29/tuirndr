@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { art, Canvas, frameAt, lerp, mix, Particles, Renderer } from 'tuirndr';
+import { art, Canvas, frameAt, lerp, mix, Particles, Renderer, Spring } from 'tuirndr';
 import { dockshift } from '../examples/dockshift/app.ts';
 
 test('reusable art inherits backgrounds through nested layers without changing the source', () => {
@@ -50,6 +50,31 @@ test('time and color interpolation clamp at boundaries', () => {
   assert.equal(frameAt([a, b], 200, 100), a);
   assert.equal(frameAt([a, b], 200, 100, false), b);
   assert.throws(() => frameAt([], 20, 100));
+});
+
+test('spring motion depends on elapsed time, including after a long frame', () => {
+  const spring = new Spring(0).to(10);
+  assert.equal(spring.settled, false);
+  assert.equal(spring.update(0), 0);
+  for (let i = 0; i < 10; i++) spring.update(10);
+  assert.ok(spring.value > 0 && spring.value < 10);
+  assert.ok(Math.abs(spring.value - new Spring(0).to(10).update(100)) < 1e-12);
+  assert.equal(spring.update(60000), 10);
+  assert.equal(spring.settled, true);
+});
+
+test('retargeting keeps momentum and eventually rests at the exact target', () => {
+  const spring = new Spring(0, 2).to(1);
+  const before = spring.update(50);
+  spring.to(-1);
+  assert.equal(spring.value, before);
+  assert.ok(spring.update(1) > before);
+  for (let i = 0; i < 120; i++) spring.update(16);
+  assert.equal(spring.value, -1);
+  assert.equal(spring.settled, true);
+  assert.throws(() => new Spring(0, 0), RangeError);
+  assert.throws(() => spring.to(Infinity), RangeError);
+  assert.throws(() => spring.update(-1), RangeError);
 });
 
 test('short-lived particles draw and expire', () => {

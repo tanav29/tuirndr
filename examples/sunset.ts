@@ -1,16 +1,20 @@
-import { rgb, run } from 'tuirndr';
+import { rgb, run, Spring } from 'tuirndr';
 
+const position = new Spring(0.64, 1.5);
 let time = 0;
 let paused = false;
 
 run({
   fps: 24,
-  tick(ms) { if (!paused) time += ms / 1000; },
+  tick(ms) {
+    position.update(ms);
+    if (!paused) time += ms / 1000;
+  },
   draw(c) {
     const height = (c.height - 1) * 2;
     const horizon = Math.floor(height * 0.62);
     const radius = Math.max(1, Math.min(height, c.width) * 0.16);
-    const sun = c.width * 0.64;
+    const sun = c.width * position.value;
     c.shader(0, 0, c.width, c.height - 1, (x, y, t) => {
       const dx = (x - sun) / radius;
       const dy = (y - horizon) / radius;
@@ -29,9 +33,11 @@ run({
       const haze = 0.38 * Math.exp(-dy) + 0.08 * wave;
       return rgb(0.12 + haze + light, 0.09 + 0.45 * haze + light * 0.65, 0.28 + haze * 0.6);
     }, time);
-    c.center(c.height - 1, 'SUNSET    Space Pause    Q Quit', { fg: '#ffd697' });
+    c.center(c.height - 1, 'SUNSET    < > Move sun    Space Pause waves    Q Quit', { fg: '#ffd697' });
   },
   key({ name }, app) {
+    if (name === 'left') position.to(Math.max(0, position.target - 0.1));
+    if (name === 'right') position.to(Math.min(1, position.target + 0.1));
     if (name === 'space') paused = !paused;
     if (name === 'q' || name === 'escape') app.stop();
   },

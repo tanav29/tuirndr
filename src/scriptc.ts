@@ -74,4 +74,4 @@ export function run(app: App): Controls {
   process.stdin.resume();
   return controls;
 }
-export { art, frameAt, lerp, mix, Particles, type Palette, type RGB } from './effects.js';
+export { art, frameAt, lerp, mix, Particles, Spring, type Palette, type RGB } from './effects.js';

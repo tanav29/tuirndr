@@ -43,6 +43,50 @@ export function frameAt(frames: readonly Canvas[], ms: number, frameMs: number, 
   return frames[loop ? index % frames.length : Math.min(index, frames.length - 1)];
 }
 
+/** Critically damped motion. Changing the target preserves the current velocity. */
+export class Spring {
+  #value: number;
+  #target: number;
+  #velocity = 0;
+  #rate: number;
+
+  constructor(initial: number, frequencyHz = 2.5) {
+    this.#rate = 2 * Math.PI * frequencyHz;
+    if (!Number.isFinite(initial) || !Number.isFinite(this.#rate) || this.#rate <= 0) {
+      throw new RangeError('Expected a finite initial value and positive spring frequency');
+    }
+    this.#value = this.#target = initial;
+  }
+
+  get value(): number { return this.#value; }
+  get target(): number { return this.#target; }
+  get settled(): boolean { return this.#value === this.#target && this.#velocity === 0; }
+
+  to(target: number): this {
+    if (!Number.isFinite(target)) throw new RangeError('Expected a finite spring target');
+    this.#target = target;
+    return this;
+  }
+
+  /** Advance by elapsed milliseconds and return the new position. */
+  update(ms: number): number {
+    if (!Number.isFinite(ms) || ms < 0) throw new RangeError('Expected non-negative elapsed milliseconds');
+    if (ms === 0 || this.settled) return this.#value;
+    // Exact solution to x'' + 2wx' + w²x = 0, with x relative to the target.
+    const seconds = ms / 1000;
+    const decay = Math.exp(-this.#rate * seconds);
+    const offset = this.#value - this.#target;
+    const drift = (this.#velocity + this.#rate * offset) * (seconds * decay);
+    this.#value = this.#target + offset * decay + drift;
+    this.#velocity = this.#velocity * decay - this.#rate * drift;
+    if (Math.abs(this.#value - this.#target) < 1e-6 && Math.abs(this.#velocity) < 1e-6) {
+      this.#value = this.#target;
+      this.#velocity = 0;
+    }
+    return this.#value;
+  }
+}
+
 interface Particle {
   x: number;
   y: number;

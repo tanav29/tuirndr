@@ -150,9 +150,29 @@ run({
 - `lerp(a, b, t)` and `mix('#RRGGBB', '#RRGGBB', t)` clamp the blend factor to 0–1.
 - Create `const sparks = new Particles()` once. Call `sparks.burst(x, y, 'yellow')` on an event, `sparks.update(dt)` in `tick` and `sparks.draw(c)` in `draw`. Draw effects before foreground sprites to keep those sprites visible. Burst parameters after color are count, speed in cells per second and lifetime in milliseconds.
 
+## Spring motion
+
+Use a `Spring` for a moving cursor, sliding panel or meter. It keeps its velocity when the target changes, as in the [TUI SDK motion guide](https://tui-sdk.dev/docs/guides/motion). Higher frequencies move faster. The default is 2.5 Hz.
+
+```ts
+import { run, Spring } from 'tuirndr';
+
+const cursor = new Spring(0);
+run({
+  tick(ms) { cursor.update(ms); },
+  draw(c) { c.put(Math.round(cursor.value * (c.width - 1)), 0, '@'); },
+  key({ name }, app) {
+    if (name === 'space') cursor.to(1 - cursor.target);
+    if (name === 'q') app.stop();
+  },
+});
+```
+
+`update(ms)` takes elapsed milliseconds and returns the new value. Read `value` while drawing and `settled` to check whether motion has finished.
+
 ## Pixel shaders
 
-Run `npm run sunset` in a UTF-8 truecolor terminal for an animated sunset with rippling water. Space pauses the scene and Q quits.
+Run `npm run sunset` in a UTF-8 truecolor terminal for an animated sunset with rippling water. The left and right arrows move the sun, Space pauses the waves and Q quits.
 
 The rectangle uses cell coordinates. Inside it, the shader sees local pixel coordinates starting at (0, 0), with **two pixels per row**. Each cell uses an upper half block (`▀`) with the upper color in the foreground and the lower color in the background. Transparent text over a shader keeps that lower color.
 
