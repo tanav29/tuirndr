@@ -90,7 +90,7 @@ export class Particles {
   draw(c: Canvas): void {
     for (const p of this.#items) {
       const char = p.age < p.life / 3 ? '*' : p.age < p.life * 0.7 ? '+' : '.';
-      c.put(Math.round(p.x), Math.round(p.y), char, { fg: p.color, bold: true });
+      c.put(Math.round(p.x), Math.round(p.y), char, { fg: p.color, bg: 'transparent', bold: true });
     }
   }
 }

@@ -3,6 +3,21 @@ import assert from 'node:assert/strict';
 import { art, Canvas, frameAt, lerp, mix, Particles, Renderer } from 'tuirndr';
 import { dockshift } from '../examples/dockshift/app.ts';
 
+test('reusable art inherits backgrounds through nested layers without changing the source', () => {
+  const icon = art(['* .'], {
+    '*': { fg: 'yellow', bg: 'transparent' },
+    '.': { char: ' ', bg: 'transparent' },
+  });
+  const c = new Canvas(6, 1).fill(0, 0, 3, 1, '-', { bg: 'red' }).fill(3, 0, 3, 1, '=', { bg: 'blue' });
+  c.layer(0, 0, 3, 1, a => a.layer(0, 0, 3, 1, b => b.blit(icon, 0, 0))).blit(icon, 3, 0);
+  assert.equal(c.toString(), '*- *= ');
+  assert.equal(c.snapshot()[0].sgr, '\x1b[0;33;41m');
+  assert.equal(c.snapshot()[3].sgr, '\x1b[0;33;44m');
+  assert.equal(icon.snapshot()[0].bg, 'transparent');
+  c.layer(0, 0, 3, 1, p => p.clear({ bg: 9 }).blit(icon, 0, 0));
+  assert.equal(c.snapshot()[0].bg, 9);
+});
+
 test('layers clip locally and blits preserve colors, holes and opaque spaces', () => {
   const icon = art(['a b', ' b '], {
     a: { char: '@', fg: 'red' },
@@ -39,11 +54,12 @@ test('time and color interpolation clamp at boundaries', () => {
 
 test('short-lived particles draw and expire', () => {
   const layer = new Particles();
-  const c = new Canvas(5, 1);
+  const c = new Canvas(5, 1).clear({ bg: 'blue' });
   layer.burst(2, 0, 'cyan', 10, 1, 100);
   assert.equal(layer.count, 10);
   layer.draw(c);
   assert.equal(c.toString(), '  *  ');
+  assert.equal(c.snapshot()[2].bg, 'blue');
   layer.update(101);
   assert.equal(layer.count, 0);
 });

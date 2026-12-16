@@ -3,21 +3,28 @@
   "version": "0.1.0",
   "description": "Zero-dependency ASCII canvas, ANSI renderer and keyboard loop for Node.js terminals",
   "type": "module",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./src/index.ts",
+      "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
     "./scriptc": {
-      "types": "./src/scriptc.ts",
+      "types": "./dist/scriptc.d.ts",
       "default": "./dist/scriptc.js"
     }
   },
-  "files": ["dist", "src"],
+  "files": ["dist/*.js", "dist/*.d.ts", "src"],
   "engines": { "node": ">=24" },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "typescript": "~5.9.3"
+  },
   "scripts": {
-    "build": "node --disable-warning=ExperimentalWarning scripts/build.mjs",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
     "prepack": "npm run build",
+    "demo": "npm run build --silent && node examples/panel.ts",
     "play": "npm run build --silent && node examples/dockshift/main.ts",
     "native": "npm run build --silent && npx --yes scriptc@0.6.0 build examples/dockshift/native.ts --no-keep-llvm -o dockshift.exe",
     "test": "npm run build --silent && node --test test/*.test.ts"

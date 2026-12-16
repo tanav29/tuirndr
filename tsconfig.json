@@ -2,6 +2,10 @@
   "compilerOptions": {
     "target": "ES2023",
     "module": "NodeNext",
+    "paths": {
+      "tuirndr": ["./src/index.ts"],
+      "tuirndr/scriptc": ["./src/scriptc.ts"]
+    },
     "strict": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,

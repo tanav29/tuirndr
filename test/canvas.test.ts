@@ -1,11 +1,55 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { at, Canvas, cursorTo, Renderer } from 'tuirndr';
+import { ascii, at, Canvas, cursorTo, Renderer } from 'tuirndr';
 
 test('direct output positions one sanitized line without clearing the terminal', () => {
   assert.equal(at(3, 1, 'A\nB', { fg: 'red', bg: 'brightWhite' }),
     '\x1b[2;4H\x1b[0;31;107mA?B\x1b[0m');
   assert.throws(() => cursorTo(0, -1), RangeError);
+});
+
+test('direct transparent output resets text attributes without resetting the active background', () => {
+  assert.equal(at(0, 0, 'a\nb', { bg: 'transparent', fg: 'cyan', bold: true }),
+    '\x1b[1;1H\x1b[22;24;27;39;1;36ma?b\x1b[22;24;27;39m');
+});
+
+test('transparent text inherits each background, replacing old characters and foreground styles', () => {
+  const c = new Canvas(4, 1).clear({ bg: 'blue', bold: true, fg: 'yellow' })
+    .put(1, 0, '!', { bg: 0 }).put(2, 0, '!', { bg: '#ab020f' })
+    .text(-1, 0, '.A B', { fg: 'red', bg: 'transparent' }).put(3, 0, 'C', { fg: 'green' });
+  const r = new Renderer();
+  assert.equal(r.render(c),
+    '\x1b[0m\x1b[2J\x1b[1;1H\x1b[0;31;44mA\x1b[0;31;48;5;0m \x1b[0;31;48;2;171;2;15mB\x1b[0;32mC\x1b[0m');
+  c.put(0, 0, 'A', { fg: 'red', bg: 'blue' });
+  assert.equal(r.render(c), '');
+  c.put(0, 0, 'A', { fg: 'red', bg: 'default' });
+  assert.equal(r.render(c), '\x1b[1;1H\x1b[0;31mA\x1b[0m');
+});
+
+test('transparent fills, sprite spaces and clears preserve only the intended cells', () => {
+  const c = new Canvas(4, 1).clear({ bg: 'red' }).fill(2, 0, 2, 1, '.', { bg: 'blue' });
+  c.fill(-1, 0, 5, 1, '#', { bg: 'transparent' }).sprite(0, 0, ['X Y '], { bg: 'transparent' });
+  assert.equal(c.toString(), 'X#Y#');
+  c.clear({ bg: 'transparent' });
+  assert.equal(c.toString(), '    ');
+  assert.deepEqual(c.snapshot().map(cell => cell.bg), ['red', 'red', 'blue', 'blue']);
+});
+
+test('titled panels use ASCII presets and custom edges without overwriting the interior', () => {
+  const c = new Canvas(9, 3).clear({ bg: 'blue' }).put(4, 1, 'X', { bg: 'red' })
+    .box(0, 0, 9, 3, { border: 'rounded', title: 'Tasks', bg: 'transparent' });
+  assert.equal(c.toString(), '/ Tasks \\\n|   X   |\n\\-------/');
+  assert.equal(c.snapshot()[2].bg, 'blue');
+  assert.equal(c.snapshot()[13].bg, 'red');
+  c.box(0, 0, 9, 3, { border: { ...ascii.borders.double, vertical: '!' }, title: 'A\nB😃CDE' });
+  assert.equal(c.toString(), '+ A?B?C +\n!   X   !\n+=======+');
+  assert.equal(new Canvas(2, 2).box(0, 0, 2, 2, { title: 'abc' }).toString(), '++\n++');
+});
+
+test('bars clamp and round the value before clipping, with customizable ASCII characters', () => {
+  const c = new Canvas(5, 4).bar(0, 0, 5, -1).bar(0, 1, 5, 0.5)
+    .bar(0, 2, 5, 2).bar(-2, 3, 8, 0.5, { filled: '=', empty: '.' });
+  assert.equal(c.toString(), '-----\n###--\n#####\n==...');
 });
 
 test('coordinates start at zero and clip without wrapping into other rows', () => {

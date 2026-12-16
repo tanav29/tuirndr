@@ -89,7 +89,7 @@ function space(c: Canvas, time: number) {
     const x = (i * 47 + Math.floor(time / (i % 3 === 0 ? 250 : 650))) % c.width;
     const y = (i * 17 + Math.floor(i * i / 7)) % c.height;
     const glint = (Math.sin(i + time / 650) + 1) / 2;
-    c.put(x, y, glint > 0.97 ? '+' : '.', { fg: mix(metal, violet, glint), bg: mix(sky, '#211e45', y / c.height) });
+    c.put(x, y, glint > 0.97 ? '+' : '.', { fg: mix(metal, violet, glint), bg: 'transparent' });
   }
   // The planet and its tilted rings extend past the viewport.
   const cx = c.width - 4;
@@ -102,7 +102,7 @@ function space(c: Canvas, time: number) {
   }
   c.line(cx - 18, cy + 5, cx + 12, cy - 2, '=', { fg: '#d5afff', bg: '#654e92' });
   const ship = Math.floor(time / 120) % (c.width + 13) - 10;
-  c.sprite(ship, 1, ['   __', '~=<__>'], { fg: '#92a8dd', bg: night });
+  c.sprite(ship, 1, ['   __', '~=<__>'], { fg: '#92a8dd', bg: 'transparent' });
 }
 
 const logo = [

@@ -1,17 +1,36 @@
+import { ascii, type Border } from './ascii.js';
+
 const palette = [
   'black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white',
   'brightBlack', 'brightRed', 'brightGreen', 'brightYellow',
   'brightBlue', 'brightMagenta', 'brightCyan', 'brightWhite',
 ] as const;
 
+/** ANSI name, 'default', palette index (0–255), or six-digit #RRGGBB. */
 export type Color = (typeof palette)[number] | 'default' | number | `#${string}`;
+export type Background = Color | 'transparent';
 export interface Style {
   fg?: Color;
-  bg?: Color;
+  /** 'transparent' keeps each destination background. Omit to use the terminal default. */
+  bg?: Background;
   bold?: boolean;
   dim?: boolean;
   underline?: boolean;
   inverse?: boolean;
+}
+
+export interface BoxStyle extends Style {
+  /** A named ASCII preset or a custom set of single-cell characters. */
+  border?: keyof typeof ascii.borders | Border;
+  /** A single line, clipped to fit between the corners. */
+  title?: string;
+}
+
+export interface BarStyle extends Style {
+  /** Character for the completed part. Defaults to '#'. */
+  filled?: string;
+  /** Character for the remaining part. Defaults to '-'. */
+  empty?: string;
 }
 
 function colorCode(color: Color, background: boolean): string {
@@ -28,26 +47,40 @@ function colorCode(color: Color, background: boolean): string {
   throw new RangeError(`Invalid terminal color: ${color}`);
 }
 
-function attributes(style: Style): string {
-  const codes = ['0'];
+function attributes(style: Style, reset = '0'): string {
+  const codes = [reset];
   if (style.bold) codes.push('1');
   if (style.dim) codes.push('2');
   if (style.underline) codes.push('4');
   if (style.inverse) codes.push('7');
   if (style.fg !== undefined && style.fg !== 'default') codes.push(colorCode(style.fg, false));
-  if (style.bg !== undefined && style.bg !== 'default') codes.push(colorCode(style.bg, true));
+  if (style.bg !== undefined && style.bg !== 'default' && style.bg !== 'transparent') {
+    codes.push(colorCode(style.bg, true));
+  }
   return `\x1b[${codes.join(';')}m`;
 }
 
 export interface Cell {
   readonly char: string;
+  /** Complete ANSI style sequence for the renderer. */
   readonly sgr: string;
+  /** 'transparent' until composited over a painted background. */
+  readonly bg: Background;
 }
 
-export const blank: Cell = { char: ' ', sgr: attributes({}) };
+export const blank: Cell = { char: ' ', sgr: attributes({}), bg: 'default' };
+
+// A fresh canvas can become a sprite or layer. Keep transparency unresolved
+// until the first painted background, so the same sprite can be reused.
+function over(cell: Cell, under: Cell): Cell {
+  if (cell.bg !== 'transparent' || under === blank || under.bg === 'transparent') return cell;
+  const bg = under.bg;
+  const sgr = bg === 'default' ? cell.sgr : cell.sgr.slice(0, -1) + ';' + colorCode(bg, true) + 'm';
+  return { char: cell.char, sgr, bg };
+}
 
 // Restrict output to printable, single-cell ASCII and keep control bytes out.
-function ascii(char: string): string {
+function printable(char: string): string {
   if (char === '') return ' ';
   return char >= ' ' && char <= '~' ? char : '?';
 }
@@ -59,11 +92,13 @@ export function cursorTo(x: number, y: number): string {
   return '\x1b[' + (y + 1) + ';' + (x + 1) + 'H';
 }
 
-/** Format one line for direct output without clearing the screen. */
+/** Format one line. A transparent background keeps the terminal's active background. */
 export function at(x: number, y: number, text: string, style: Style = {}): string {
-  return cursorTo(x, y) + attributes(style) + Array.from(text, ascii).join('') + blank.sgr;
+  const reset = style.bg === 'transparent' ? '22;24;27;39' : '0';
+  return cursorTo(x, y) + attributes(style, reset) + Array.from(text, printable).join('') + '\x1b[' + reset + 'm';
 }
 
+/** A clipped ASCII drawing surface. Coordinates start at (0, 0) in the top left. */
 export class Canvas {
   readonly width: number;
   readonly height: number;
@@ -78,16 +113,19 @@ export class Canvas {
     this.#cells = new Array<Cell>(width * height).fill(blank);
   }
 
+  /** Clear all characters. Use { bg: 'transparent' } to keep painted backgrounds. */
   clear(style?: Style): this {
-    this.#cells.fill(style ? { char: ' ', sgr: attributes(style) } : blank);
+    if (style) return this.fill(0, 0, this.width, this.height, ' ', style);
+    this.#cells.fill(blank);
     return this;
   }
 
-  /** Coordinates start at (0, 0) in the top-left corner. */
+  /** Paint one cell using the first character. */
   put(x: number, y: number, char: string, style: Style = {}): this {
     return this.fill(x, y, 1, 1, char, style);
   }
 
+  /** Paint a rectangle with a repeated character, defaulting to a space. */
   fill(x: number, y: number, width: number, height: number, char = ' ', style: Style = {}): this {
     x = Math.floor(x);
     y = Math.floor(y);
@@ -95,18 +133,24 @@ export class Canvas {
     const right = Math.min(x + Math.floor(width), this.width);
     const bottom = Math.min(y + Math.floor(height), this.height);
     if (!(left < right)) return this;
-    const cell = { char: ascii(char.charAt(0)), sgr: attributes(style) };
+    const cell: Cell = { char: printable(char.charAt(0)), sgr: attributes(style), bg: style.bg ?? 'default' };
     for (let row = Math.max(y, 0); row < bottom; row++) {
       const start = row * this.width;
-      this.#cells.fill(cell, start + left, start + right);
+      if (cell.bg === 'transparent') {
+        for (let i = start + left; i < start + right; i++) this.#cells[i] = over(cell, this.#cells[i]);
+      } else {
+        this.#cells.fill(cell, start + left, start + right);
+      }
     }
     return this;
   }
 
+  /** Paint text including spaces. Each new line begins at x. */
   text(x: number, y: number, value: string, style: Style = {}): this {
     return this.sprite(x, y, value.split(/\r?\n/), style, '');
   }
 
+  /** Center each line horizontally, beginning at row y. */
   center(y: number, value: string, style: Style = {}): this {
     for (const line of value.split(/\r?\n/)) {
       this.text((this.width - [...line].length) / 2, y++, line, style);
@@ -119,6 +163,7 @@ export class Canvas {
     x = Math.floor(x);
     y = Math.floor(y);
     const sgr = attributes(style);
+    const bg = style.bg ?? 'default';
     for (const line of rows) {
       if (y >= this.height) break;
       if (y >= 0) {
@@ -126,7 +171,8 @@ export class Canvas {
         for (const char of line) {
           if (col >= this.width) break;
           if (col >= 0 && char !== transparent) {
-            this.#cells[y * this.width + col] = { char: ascii(char), sgr };
+            const i = y * this.width + col;
+            this.#cells[i] = over({ char: printable(char), sgr, bg }, this.#cells[i]);
           }
           col++;
         }
@@ -136,26 +182,44 @@ export class Canvas {
     return this;
   }
 
-  box(x: number, y: number, width: number, height: number, style: Style = {}): this {
+  /** Outline a panel, leaving its interior untouched. */
+  box(x: number, y: number, width: number, height: number, style: BoxStyle = {}): this {
     width = Math.floor(width);
     height = Math.floor(height);
     if (width < 2 || height < 2) return this;
     const right = x + width - 1;
     const bottom = y + height - 1;
-    this.fill(x + 1, y, width - 2, 1, '-', style)
-        .fill(x + 1, bottom, width - 2, 1, '-', style)
-        .fill(x, y + 1, 1, height - 2, '|', style)
-        .fill(right, y + 1, 1, height - 2, '|', style);
-    return this.put(x, y, '+', style).put(right, y, '+', style)
-               .put(x, bottom, '+', style).put(right, bottom, '+', style);
+    const preset = style.border ?? 'single';
+    const edge = typeof preset === 'string' ? ascii.borders[preset] : preset;
+    if (!edge || !edge.horizontal) throw new RangeError('Invalid box border');
+    this.fill(x + 1, y, width - 2, 1, edge.horizontal, style)
+        .fill(x + 1, bottom, width - 2, 1, edge.horizontal, style)
+        .fill(x, y + 1, 1, height - 2, edge.vertical, style)
+        .fill(right, y + 1, 1, height - 2, edge.vertical, style)
+        .put(x, y, edge.topLeft, style).put(right, y, edge.topRight, style)
+        .put(x, bottom, edge.bottomLeft, style).put(right, bottom, edge.bottomRight, style);
+    if (style.title && width > 4) {
+      const title = [...style.title].slice(0, width - 4).join('');
+      this.sprite(x + 1, y, [' ' + title + ' '], style, '');
+    }
+    return this;
   }
 
-  /** A shallow snapshot is sufficient because drawing replaces whole cells. */
+  /** Draw a horizontal progress bar. Values are clamped to the range 0–1. */
+  bar(x: number, y: number, width: number, value: number, style: BarStyle = {}): this {
+    width = Math.floor(width);
+    if (width <= 0) return this;
+    const filled = Math.round(width * Math.max(0, Math.min(1, value)));
+    return this.fill(x, y, filled, 1, style.filled ?? ascii.bar.filled, style)
+               .fill(x + filled, y, width - filled, 1, style.empty ?? ascii.bar.empty, style);
+  }
+
+  /** Read the cells in row order. Later draws leave this snapshot intact. */
   snapshot(): readonly Cell[] {
     return this.#cells.slice();
   }
 
-  /** Composite a canvas at a local origin. Only unstyled spaces are transparent. */
+  /** Skip unstyled spaces by default. Explicit background transparency always applies. */
   blit(source: Canvas, x: number, y: number, transparent = true): this {
     x = Math.floor(x);
     y = Math.floor(y);
@@ -165,8 +229,9 @@ export class Canvas {
     for (let row = Math.max(0, -y); row < bottom; row++) {
       for (let col = Math.max(0, -x); col < right; col++) {
         const cell = cells[row * source.width + col];
-        if (transparent && cell.char === ' ' && cell.sgr === blank.sgr) continue;
-        this.#cells[(row + y) * this.width + col + x] = cell;
+        if (transparent && cell.char === ' ' && cell.sgr === blank.sgr && cell.bg !== 'transparent') continue;
+        const i = (row + y) * this.width + col + x;
+        this.#cells[i] = over(cell, this.#cells[i]);
       }
     }
     return this;
@@ -198,6 +263,7 @@ export class Canvas {
     return this;
   }
 
+  /** Return plain text rows without terminal escape sequences. */
   toString(): string {
     const lines: string[] = [];
     for (let i = 0; i < this.#cells.length; i += this.width) {

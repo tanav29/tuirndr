@@ -1,6 +1,64 @@
 # tuirndr
 
-Draw colored ASCII in an ANSI terminal with TypeScript and Node.js 24+. The library, Node demo, and tests use only built-in modules. Native compilation is optional.
+Draw colored ASCII in an ANSI terminal with Node.js 24+. The package includes TypeScript declarations and has zero runtime dependencies.
+
+## Quick start
+
+From this checkout, run `npm ci` once, then `npm run demo` to try the [audio panel](examples/panel.ts). Use the left and right arrows to adjust the meter, M to toggle mute and Q to quit. The demo keeps its own state and leaves your system volume alone.
+
+To use the library in another project, run `npm pack` here, then `npm install /path/to/tuirndr-0.1.0.tgz` in that project. Save this example as `panel.mts` and run `node panel.mts`.
+
+```ts
+import { ascii, run, type Style } from 'tuirndr';
+
+const label: Style = { fg: 'white', bg: 'transparent' };
+
+run({
+  draw(c) {
+    c.fill(0, 0, 30, 5, ' ', { bg: '#152237' })
+      .box(0, 0, 30, 5, { ...label, border: 'rounded', title: 'Release' })
+      .text(2, 1, ascii.checkbox.checked + ' Build', label)
+      .bar(2, 2, 20, 0.65, { fg: 'cyan', bg: 'transparent' })
+      .text(23, 2, '65%', label)
+      .text(2, 3, 'Q to quit', label);
+  },
+  key({ name }, app) { if (name === 'q') app.stop(); },
+});
+```
+
+For JavaScript, remove `, type Style` and `: Style` and save the file as `panel.mjs`.
+
+### Transparent backgrounds
+
+`bg: 'transparent'` changes the character and its text attributes while keeping **each cell's background**. Draw the background first. Text can cross a gradient or a selection highlight without having to calculate those colors again.
+
+```ts
+import { Canvas } from 'tuirndr';
+
+const c = new Canvas(8, 1).clear({ bg: 'blue' });
+c.fill(0, 0, 4, 1, ' ', { bg: 'green' });
+c.text(0, 0, 'Loading!', { fg: 'white', bg: 'transparent' });
+// "Load" stays on green and "ing!" stays on blue.
+```
+
+- Omit `bg` or use `bg: 'default'` to paint the terminal default. A fresh canvas also displays the terminal default wherever no background has been painted.
+- A space in `text` replaces the old character. A space in `sprite` skips the cell entirely by default. This is independent of background transparency.
+- A transparent character drawn on a fresh layer or in `art` inherits its background when composited. You can reuse the same art over different colors. Each `run` frame starts blank.
+- Direct `at` output can keep the terminal's **active** ANSI background. It cannot read colors already painted at the cursor position. Use a canvas for that.
+
+### ASCII helpers
+
+Import `ascii` from `tuirndr` or `tuirndr/scriptc`. Use single characters with `put` and multi-character labels with `text`.
+
+| Helper | Usage |
+| --- | --- |
+| `ascii.borders` | Pass `border: 'single'`, `'double'`, `'rounded'` or `'dotted'` to `box`. Customize with `border: { ...ascii.borders.single, horizontal: '~' }` |
+| `ascii.arrows` | `up`, `right`, `down`, `left` for navigation |
+| `ascii.checkbox` | `checked` and `unchecked` for `[x]` and `[ ]` |
+| `ascii.radio` | `selected` and `unselected` for `(*)` and `( )` |
+| `ascii.bar` | `filled` and `empty` default to `#` and `-` |
+| `ascii.spinner` | Cycle through frames with `ascii.spinner[Math.floor(ms / 100) % ascii.spinner.length]` |
+| `ascii.shades` | A density ramp from a space to `@` |
 
 ## Play Dockshift
 
@@ -20,8 +78,6 @@ Push the amber crates onto the green docks. You can push one crate at a time. Ea
 The example separates [game rules](examples/dockshift/game.ts), [drawing](examples/dockshift/view.ts), [animation](examples/dockshift/scene.ts), and [input](examples/dockshift/app.ts).
 
 ## Draw one character
-
-Run `npm run build` before using the package from this checkout. To install it in another project, run `npm pack` here and `npm install /path/to/tuirndr-0.1.0.tgz` in that project.
 
 ```ts
 import { at } from 'tuirndr';
@@ -66,10 +122,10 @@ Create artwork once, then position it each frame. The layer callback receives a 
 import { art, frameAt, mix, run } from 'tuirndr';
 
 const frames = ['~=>', '-=>'].map(row => art([row], {
-  '~': { fg: 'yellow' },
-  '-': { fg: 'red' },
-  '=': { fg: 'cyan' },
-  '>': { fg: 'white', bold: true },
+  '~': { fg: 'yellow', bg: 'transparent' },
+  '-': { fg: 'red', bg: 'transparent' },
+  '=': { fg: 'cyan', bg: 'transparent' },
+  '>': { fg: 'white', bg: 'transparent', bold: true },
 }));
 let ms = 0;
 
@@ -81,7 +137,7 @@ run({
     c.layer(1, 1, 30, 5, sky => {
       sky.clear({ bg: '#10192f' });
       const glow = mix('#434c76', '#99ffaa', (1 + Math.sin(ms / 500)) / 2);
-      sky.line(0, 4, 29, 4, '.', { fg: glow });
+      sky.line(0, 4, 29, 4, '.', { fg: glow, bg: 'transparent' });
       sky.blit(frameAt(frames, ms, 100), (ms / 60) % 33 - 3, 2);
     });
   },
@@ -104,12 +160,14 @@ Create a `new Canvas(width, height)` or draw on the one supplied by `run`. All d
 | `text(x, y, text, style?)` | Draw text, starting each new line at x |
 | `center(y, text, style?)` | Center each line horizontally |
 | `fill(x, y, width, height, char?, style?)` | Paint a rectangle, using spaces by default |
-| `box(x, y, width, height, style?)` | Outline a rectangle with `+`, `-` and `\|` |
+| `box(x, y, width, height, style?)` | Outline a rectangle. Set `border` and `title` in the style. Titles fit between the corners with a space on each side and disappear below five columns |
+| `bar(x, y, width, value, style?)` | Draw a progress bar. The value is clamped to 0–1 and rounded to the nearest cell. Override `filled` and `empty` in the style |
 | `sprite(x, y, rows, style?, transparent?)` | Stamp an array of strings. Spaces are transparent by default. Pass `''` to paint them |
 | `line(x1, y1, x2, y2, char, style?)` | Draw a clipped line including both endpoints |
 | `blit(source, x, y, transparent = true)` | Copy a canvas. Unstyled spaces are transparent unless the last argument is false |
 | `layer(x, y, width, height, draw)` | Draw into a temporary, clipped canvas and composite it over the destination |
 | `clear(style?)` | Replace the whole canvas with spaces |
+| `snapshot()` | Return cells in row order with `char`, ANSI style `sgr` and `bg` |
 | `toString()` | Return plain rows of text for snapshots or tests |
 
 A style accepts `fg`, `bg`, `bold`, `dim`, `underline` and `inverse`. Colors can be `'default'`, any of the 16 ANSI names (`'red'`, `'brightRed'`, etc.), palette indexes 0–255, or `'#RRGGBB'`. RGB fidelity depends on the terminal. Non-ASCII characters and control bytes become `?` to keep cell positions predictable.
@@ -185,4 +243,4 @@ The source copy matters. In the Windows test, a direct npm import from an instal
 
 ## Development
 
-`npm test` builds the package and runs Node's test runner. `npm run build` uses Node's built-in TypeScript stripping to emit JavaScript into `dist/`. This build does not type-check. The package exposes its TypeScript sources for editor and type support.
+Run `npm ci` to install the development tools. `npm run build` checks the library and emits JavaScript and TypeScript declarations into `dist/`. `npm run typecheck` also checks the examples and tests. `npm test` builds the package and runs Node's test runner. The tarball includes the original TypeScript sources for native builds.
