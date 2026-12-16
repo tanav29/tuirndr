@@ -9,6 +9,14 @@ const palette = [
 /** ANSI name, 'default', palette index (0–255), or six-digit #RRGGBB. */
 export type Color = (typeof palette)[number] | 'default' | number | `#${string}`;
 export type Background = Color | 'transparent';
+
+/** Row-major, unpremultiplied red, green, blue and alpha bytes. */
+export interface RGBAImage {
+  width: number;
+  height: number;
+  data: Uint8Array | Uint8ClampedArray;
+}
+
 /** Local pixel coordinates, time in seconds, and a packed 0xRRGGBB result. */
 export type Shader = (x: number, y: number, time: number) => number;
 
@@ -85,17 +93,53 @@ export interface Cell {
   readonly sgr: string;
   /** 'transparent' until composited over a painted background. */
   readonly bg: Background;
+  /** Packed foreground RGB for an upper or lower pixel block. */
+  readonly pixel?: number;
 }
 
 export const blank: Cell = { char: ' ', sgr: attributes({}), bg: 'default' };
 
+function pixelPair(top: number, lower: number): Cell {
+  const sgr = `\x1b[0;38;2;${channels(top)};48;2;${channels(lower)}m`;
+  return {
+    char: '\u2580', pixel: top, sgr, bg: `#${lower.toString(16).padStart(6, '0')}`,
+  };
+}
+
+function pixelAt(cell: Cell, top: boolean): number | undefined {
+  if (cell.pixel !== undefined && (cell.char === '\u2580') === top) return cell.pixel;
+  if (typeof cell.bg === 'string' && cell.bg.startsWith('#')) return Number.parseInt(cell.bg.slice(1), 16);
+}
+
+function sample(image: RGBAImage, x: number, y: number, under: Cell, top: boolean): number | undefined {
+  const i = (y * image.width + x) * 4;
+  const data = image.data;
+  const alpha = data[i + 3];
+  if (!alpha) return undefined;
+  if (alpha === 255) return (data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
+  // Terminal palette entries are user-defined. Only explicit RGB is known.
+  const bg = pixelAt(under, top) ?? 0;
+  let color = 0;
+  for (let j = 0; j < 3; j++) {
+    const old = (bg >> (16 - j * 8)) & 255;
+    color = (color << 8) | Math.round(old + (data[i + j] - old) * alpha / 255);
+  }
+  return color;
+}
+
 // A fresh canvas can become a sprite or layer. Keep transparency unresolved
 // until the first painted background, so the same sprite can be reused.
 function over(cell: Cell, under: Cell): Cell {
-  if (cell.bg !== 'transparent' || under === blank || under.bg === 'transparent') return cell;
+  if (cell.bg !== 'transparent' || under === blank) return cell;
+  if (cell.pixel !== undefined) {
+    const top = cell.char === '\u2580';
+    const other = pixelAt(under, !top);
+    if (other !== undefined) return top ? pixelPair(cell.pixel, other) : pixelPair(other, cell.pixel);
+  }
+  if (under.bg === 'transparent') return cell;
   const bg = under.bg;
   const sgr = bg === 'default' ? cell.sgr : cell.sgr.slice(0, -1) + ';' + colorCode(bg, true) + 'm';
-  return { char: cell.char, sgr, bg };
+  return { ...cell, sgr, bg };
 }
 
 // Restrict output to printable, single-cell ASCII and keep control bytes out.
@@ -244,10 +288,49 @@ export class Canvas {
       for (let col = Math.max(0, x); col < right; col++) {
         const top = shade(col - x, py, time);
         const lower = shade(col - x, py + 1, time);
-        const sgr = `\x1b[0;38;2;${channels(top)};48;2;${channels(lower)}m`;
-        this.#cells[row * this.width + col] = {
-          char: '\u2580', sgr, bg: `#${lower.toString(16).padStart(6, '0')}`,
-        };
+        this.#cells[row * this.width + col] = pixelPair(top, lower);
+      }
+    }
+    return this;
+  }
+
+  /** Fit and center an RGBA image in a cell rectangle, preserving its aspect ratio. */
+  image(x: number, y: number, width: number, height: number, image: RGBAImage): this {
+    if (!Number.isSafeInteger(image.width) || !Number.isSafeInteger(image.height) ||
+        image.width < 1 || image.height < 1 || image.data.length !== image.width * image.height * 4) {
+      throw new RangeError('Expected positive image dimensions and four bytes per pixel');
+    }
+    width = Math.floor(width);
+    height = Math.floor(height);
+    if (width < 1 || height < 1) return this;
+    const scale = Math.min(width / image.width, 2 * height / image.height);
+    const w = Math.max(1, Math.round(image.width * scale));
+    const h = Math.max(1, Math.round(image.height * scale));
+    const left = Math.floor(x) + Math.floor((width - w) / 2);
+    // The image may begin or end halfway through a terminal cell.
+    const top = Math.floor(y) * 2 + Math.floor((2 * height - h) / 2);
+    const right = Math.min(this.width, left + w);
+    const bottom = Math.min(this.height, Math.ceil((top + h) / 2));
+    for (let row = Math.max(0, Math.floor(top / 2)); row < bottom; row++) {
+      const py = row * 2 - top;
+      const y1 = Math.floor((py + 0.5) * image.height / h);
+      const y2 = Math.floor((py + 1.5) * image.height / h);
+      for (let col = Math.max(0, left); col < right; col++) {
+        const sx = Math.floor((col - left + 0.5) * image.width / w);
+        const i = row * this.width + col;
+        const under = this.#cells[i];
+        const upper = py >= 0 ? sample(image, sx, y1, under, true) : undefined;
+        const lower = py + 1 < h ? sample(image, sx, y2, under, false) : undefined;
+        if (upper !== undefined && lower !== undefined) {
+          this.#cells[i] = pixelPair(upper, lower);
+        } else {
+          const pixel = upper ?? lower;
+          if (pixel === undefined) continue;
+          this.#cells[i] = over({
+            char: upper !== undefined ? '\u2580' : '\u2584', pixel, bg: 'transparent',
+            sgr: `\x1b[0;38;2;${channels(pixel)}m`,
+          }, under);
+        }
       }
     }
     return this;

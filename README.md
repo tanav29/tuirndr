@@ -216,6 +216,28 @@ sky.shader(0, 0, 40, 10, (x, y, time) =>
 
 Return a packed color such as `0xff8030` or use `rgb(r, g, b)` with channels clamped to 0–1. The optional last argument passes time in seconds to the callback, defaulting to zero. Clipping skips offscreen pixels without shifting the pattern. The [TUI SDK graphics guide](https://tui-sdk.dev/docs/guides/graphics) inspired this API.
 
+## RGBA images
+
+`image` centers an image in a cell rectangle, scales it to fit with nearest-neighbor sampling and preserves its aspect ratio using two pixels per row. Supply four bytes per pixel in row order (red, green, blue, alpha). Use a `Uint8Array`, a Node `Buffer` or a `Uint8ClampedArray`. Decode image files separately.
+
+```ts
+import { Canvas, type RGBAImage } from 'tuirndr';
+
+const flag: RGBAImage = {
+  width: 2, height: 2,
+  data: new Uint8Array([
+    255, 80, 40, 255,   255, 80, 40, 128,
+    255, 80, 40, 255,     0,  0,  0,   0,
+  ]),
+};
+const c = new Canvas(20, 8).clear({ bg: '#152237' });
+c.image(0, 0, 20, 8, flag);
+```
+
+Alpha 0 leaves a pixel untouched. Alpha 255 replaces it. For intermediate values, draw directly over the shader, image or `#RRGGBB` background you want to blend with. If the RGB color is unknown (a blank layer, terminal default or palette color), blending uses black. Two transparent pixels preserve any existing text in that cell. A visible pixel replaces the text glyph.
+
+The [sunset example](examples/sunset.ts) builds a small sailboat once and draws it over the water each frame.
+
 ## Canvas
 
 Create a `new Canvas(width, height)` or draw on the one supplied by `run`. All drawing methods return the canvas for chaining. Coordinates round down. Drawing outside the canvas is clipped.
@@ -231,6 +253,7 @@ Create a `new Canvas(width, height)` or draw on the one supplied by `run`. All d
 | `sprite(x, y, rows, style?, transparent?)` | Stamp an array of strings. Spaces are transparent by default. Pass `''` to paint them |
 | `line(x1, y1, x2, y2, char, style?)` | Draw a clipped line including both endpoints |
 | `shader(x, y, width, height, shade, time?)` | Sample an RGB callback twice per visible cell |
+| `image(x, y, width, height, image)` | Fit an RGBA image into a rectangle with transparent margins |
 | `blit(source, x, y, transparent = true)` | Copy a canvas. Unstyled spaces are transparent unless the last argument is false |
 | `layer(x, y, width, height, draw)` | Draw into a temporary, clipped canvas and composite it over the destination |
 | `clear(style?)` | Replace the whole canvas with spaces |

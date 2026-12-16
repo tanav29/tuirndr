@@ -1,4 +1,26 @@
-import { rgb, run, Spring } from 'tuirndr';
+import { rgb, run, Spring, type RGBAImage } from 'tuirndr';
+
+// One symbol per pixel. Compile the RGBA data just once.
+const sails = [
+  '      |      ',
+  '     /|      ',
+  '    //| .    ',
+  '   ///| ..   ',
+  '  ////| ...  ',
+  ' /////| .... ',
+  '      |      ',
+  '#############',
+  ' ##########  ',
+  '  ~~~~~~~~~  ',
+];
+const colors: Record<string, number[]> = {
+  '|': [38, 26, 65, 255], '#': [22, 18, 54, 255], '~': [10, 9, 41, 110],
+  '/': [255, 230, 175, 245], '.': [242, 137, 105, 240], ' ': [0, 0, 0, 0],
+};
+const boat: RGBAImage = {
+  width: sails[0].length, height: sails.length,
+  data: new Uint8Array([...sails.join('')].flatMap(symbol => colors[symbol])),
+};
 
 const position = new Spring(0.64, 1.5);
 const size = new Spring(0.16);
@@ -37,6 +59,10 @@ run({
       const haze = 0.38 * Math.exp(-dy) + 0.08 * wave;
       return rgb(0.12 + haze + light, 0.09 + 0.45 * haze + light * 0.65, 0.28 + haze * 0.6);
     }, time);
+    if (height >= 18 && c.width >= 24) {
+      const x = c.width * (0.25 + 0.07 * Math.sin(time / 4));
+      c.image(x - 6, Math.floor(height * 0.39) - 4, 13, 5, boat);
+    }
     const help = c.width >= 65 ? 'SUNSET    Drag or < > Move    Wheel Size    Space Pause    Q Quit' : 'Drag / arrows    Q Quit';
     c.center(c.height - 1, help, { fg: '#ffd697' });
   },

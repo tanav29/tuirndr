@@ -1,5 +1,5 @@
 export { ascii, type Border } from './ascii.js';
-export { rgb, type Shader } from './canvas.js';
+export { rgb, type RGBAImage, type Shader } from './canvas.js';
 export { at, Canvas, cursorTo, type Background, type BarStyle, type BoxStyle, type Cell, type Color, type Style } from './canvas.js';
 export { Renderer } from './renderer.js';
 export { run, type App } from './terminal.js';
