@@ -1,5 +1,7 @@
-import type { Canvas, Color } from 'tuirndr';
+import type { Canvas, Color } from 'tuirndr/scriptc';
 import { Game, levels } from './game.ts';
+
+import { Motion, scene } from './scene.ts';
 
 const ink = '#09111f';
 const panel = '#101d30';
@@ -20,55 +22,23 @@ function two(n: number) {
   return String(n).padStart(2, '0');
 }
 
-function board(c: Canvas, game: Game, midX: number, midY: number, compact: boolean) {
-  const w = compact ? 2 : 4;
-  const h = compact ? 1 : 2;
-  const left = midX - Math.floor(game.width * w / 2);
-  const top = midY - Math.floor(game.height * h / 2);
-  const { player, crates } = game.position;
-
-  for (let i = 0; i < game.tiles.length; i++) {
-    if (game.tiles[i] === ' ') continue;
-    const x = left + (i % game.width) * w;
-    const y = top + Math.floor(i / game.width) * h;
-    const dock = game.docks.has(i);
-    if (game.wall(i)) {
-      if (compact) c.text(x, y, '##', pen('#708caf', rail));
-      else {
-        c.text(x, y, '----', pen('#587498', '#415c80'));
-        c.text(x, y + 1, '    ', pen(rail, '#304766'));
-      }
-    } else if (player === i) {
-      const color = pen(ink, cyan, true);
-      if (compact) c.text(x, y, '@@', color);
-      else {
-        c.text(x, y, '[oo]', color);
-        c.text(x, y + 1, dock ? ' ++ ' : ' ^^ ', pen('#102941', '#2eb8d4', true));
-      }
-    } else if (crates.includes(i)) {
-      const color = pen(ink, dock ? mint : amber, true);
-      if (compact) c.text(x, y, dock ? 'OK' : '[]', color);
-      else {
-        c.text(x, y, dock ? '[OK]' : '[XX]', color);
-        c.text(x, y + 1, '====', pen(dock ? '#166451' : '#90521e', dock ? '#39bf8d' : '#e99740'));
-      }
-    } else if (dock) {
-      const color = pen(mint, '#153c3d', true);
-      if (compact) c.text(x, y, '++', color);
-      else c.sprite(x, y, ['+--+', '+--+'], color, '');
-    } else {
-      c.fill(x, y, w, h, ' ', pen(rail, floor));
-      c.put(x + w / 2, y, '.', pen(rail, floor));
-    }
-  }
-}
-
-function compactView(c: Canvas, game: Game) {
+function compactView(c: Canvas, game: Game, showArrows: boolean) {
   const x = Math.floor((c.width - 42) / 2);
   const y = Math.floor((c.height - 14) / 2);
   c.text(x, y, 'DOCKSHIFT', pen(cyan, ink, true));
   c.text(x + 13, y, `${two(game.index + 1)}/${two(levels.length)}  ${game.name}`, pen(white));
-  board(c, game, x + 11, y + 5, true);
+  const { player, crates } = game.position;
+  for (let i = 0; i < game.tiles.length; i++) {
+    if (game.tiles[i] === ' ') continue;
+    const u = x + 11 - game.width + (i % game.width) * 2;
+    const v = y + 5 - Math.floor(game.height / 2) + Math.floor(i / game.width);
+    const dock = game.docks.has(i);
+    if (game.wall(i)) c.text(u, v, '##', pen('#708caf', rail));
+    else if (player === i) c.text(u, v, '@@', pen(ink, cyan, true));
+    else if (crates.includes(i)) c.text(u, v, dock ? 'OK' : '[]', pen(ink, dock ? mint : amber, true));
+    else if (dock) c.text(u, v, '++', pen(mint, '#153c3d', true));
+    else c.text(u, v, ' .', pen(rail, floor));
+  }
   const side = x + 24;
   c.text(side, y + 2, `Moves  ${game.moves}`, pen(white));
   c.text(side, y + 3, `Par    ${levels[game.index].par}`, pen(muted));
@@ -82,35 +52,49 @@ function compactView(c: Canvas, game: Game) {
   } else {
     c.center(y + 10, 'Push each crate onto a dock.', pen(white));
   }
-  c.center(y + 12, 'Arrows/WASD move   U undo   R reset', pen(muted));
+  c.center(y + 12, (showArrows ? 'Arrows/' : '') + 'WASD move   U undo   R reset', pen(muted));
   c.center(y + 13, 'Q quit', pen(muted));
 }
 
-export function draw(c: Canvas, game: Game) {
+export function draw(c: Canvas, game: Game, motion: Motion = new Motion(), showArrows = true) {
   c.clear({ bg: ink });
   if (c.width < 42 || c.height < 14) {
     c.center(Math.floor(c.height / 2), 'Resize to 42x14 | Q quit', pen(amber));
     return;
   }
-  if (c.width < 76 || c.height < 22) return compactView(c, game);
+  if (c.width < 76 || c.height < 22) return compactView(c, game, showArrows);
 
-  const x = Math.floor((c.width - 76) / 2);
-  const y = Math.floor((c.height - 22) / 2);
+  const big = c.width >= 100 && c.height >= 30;
+  const width = big ? 100 : 76;
+  const height = big ? 30 : 22;
+  const x = Math.floor((c.width - width) / 2);
+  const y = Math.floor((c.height - height) / 2);
+  const side = x + width - 24;
+  const footer = y + height - 1;
   c.text(x, y, ' /// ', pen(ink, cyan, true));
   c.text(x + 6, y, 'DOCKSHIFT', pen(white, ink, true));
-  c.text(x + 46, y, 'BAYS', pen(muted));
+  c.text(side - 6, y, 'BAYS', pen(muted));
   levels.forEach((_, i) => {
     const selected = i === game.index;
     const done = i < game.index || (selected && game.solved);
     const color = done ? pen(ink, mint, true) : selected ? pen(ink, cyan, true) : pen(muted, floor);
-    c.text(x + 52 + i * 5, y, ` ${two(i + 1)} `, color);
+    c.text(side + i * 5, y, ` ${two(i + 1)} `, color);
   });
 
-  c.fill(x, y + 2, 50, 18, ' ', pen(rail, panel)).box(x, y + 2, 50, 18, pen(rail, panel));
+  c.text(x + 18, y, ' /  ORBITAL FREIGHT', pen(muted));
+  c.box(x, y + 2, width - 26, height - 4, pen(rail, panel));
   c.text(x + 3, y + 2, ` BAY ${two(game.index + 1)}  /  ${game.name.toUpperCase()} `, pen(white, panel, true));
-  board(c, game, x + 25, y + 11, false);
-
-  const side = x + 52;
+  c.layer(x + 1, y + 3, width - 28, height - 6, part => scene(part, game, motion, big));
+  if (big) {
+    c.layer(side, y + 21, 24, 7, part => {
+      part.clear({ bg: panel });
+      part.text(1, 1, 'THRUSTER TELEMETRY', pen(muted, panel));
+      for (let i = 0; i < 22; i++) {
+        const size = 1 + Math.floor(1.5 + 1.5 * Math.sin(i * 0.67 + motion.time / 300));
+        part.line(i + 1, 5, i + 1, 6 - size, '|', pen(cyan, panel));
+      }
+    });
+  }
   c.text(side, y + 2, 'CARGO DOCKED', pen(mint, ink, true));
   c.text(side + 19, y + 2, `${game.loaded} / ${game.docks.size}`, pen(white));
   const segment = Math.floor(24 / game.docks.size);
@@ -143,9 +127,10 @@ export function draw(c: Canvas, game: Game) {
   }
 
   for (const [offset, key, label] of [
-    [0, ' WASD / Arrows ', 'Move'], [28, ' U ', 'Undo'], [44, ' R ', 'Reset'], [68, ' Q ', 'Quit'],
+    [0, showArrows ? ' WASD / Arrows ' : ' WASD ', 'Move'], [28, ' U ', 'Undo'], [44, ' R ', 'Reset'],
+    [57, ' M ', motion.enabled ? 'Motion' : 'Still'], [width - 8, ' Q ', 'Quit'],
   ] as const) {
-    c.text(x + offset, y + 21, key, pen(cyan, floor, true));
-    c.text(x + offset + key.length + 1, y + 21, label, pen(white));
+    c.text(x + offset, footer, key, pen(cyan, floor, true));
+    c.text(x + offset + key.length + 1, footer, label, pen(white));
   }
 }

@@ -7,6 +7,10 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./dist/index.js"
+    },
+    "./scriptc": {
+      "types": "./src/scriptc.ts",
+      "default": "./dist/scriptc.js"
     }
   },
   "files": ["dist", "src"],
@@ -15,6 +19,7 @@
     "build": "node --disable-warning=ExperimentalWarning scripts/build.mjs",
     "prepack": "npm run build",
     "play": "npm run build --silent && node examples/dockshift/main.ts",
+    "native": "npm run build --silent && npx --yes scriptc@0.6.0 build examples/dockshift/native.ts --no-keep-llvm -o dockshift.exe",
     "test": "npm run build --silent && node --test test/*.test.ts"
   }
 }

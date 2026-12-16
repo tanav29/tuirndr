@@ -155,6 +155,49 @@ export class Canvas {
     return this.#cells.slice();
   }
 
+  /** Composite a canvas at a local origin. Only unstyled spaces are transparent. */
+  blit(source: Canvas, x: number, y: number, transparent = true): this {
+    x = Math.floor(x);
+    y = Math.floor(y);
+    const cells = source === this ? source.snapshot() : source.#cells;
+    const right = Math.min(source.width, this.width - x);
+    const bottom = Math.min(source.height, this.height - y);
+    for (let row = Math.max(0, -y); row < bottom; row++) {
+      for (let col = Math.max(0, -x); col < right; col++) {
+        const cell = cells[row * source.width + col];
+        if (transparent && cell.char === ' ' && cell.sgr === blank.sgr) continue;
+        this.#cells[(row + y) * this.width + col + x] = cell;
+      }
+    }
+    return this;
+  }
+
+  /** Draw with local coordinates, clipping everything to a rectangular layer. */
+  layer(x: number, y: number, width: number, height: number, draw: (part: Canvas) => void): this {
+    const part = new Canvas(width, height);
+    draw(part);
+    return this.blit(part, x, y);
+  }
+
+  /** Rasterize along the longer axis, iterating only over its visible span. */
+  line(x1: number, y1: number, x2: number, y2: number, char: string, style: Style = {}): this {
+    x1 = Math.floor(x1);
+    y1 = Math.floor(y1);
+    x2 = Math.floor(x2);
+    y2 = Math.floor(y2);
+    const steep = Math.abs(y2 - y1) > Math.abs(x2 - x1);
+    const a = steep ? y1 : x1;
+    const b = steep ? y2 : x2;
+    if (a === b) return this.put(x1, y1, char, style);
+    const end = Math.min(steep ? this.height - 1 : this.width - 1, Math.max(a, b));
+    for (let i = Math.max(0, Math.min(a, b)); i <= end; i++) {
+      const t = (i - a) / (b - a);
+      const j = Math.round(steep ? x1 + t * (x2 - x1) : y1 + t * (y2 - y1));
+      this.put(steep ? j : i, steep ? i : j, char, style);
+    }
+    return this;
+  }
+
   toString(): string {
     const lines: string[] = [];
     for (let i = 0; i < this.#cells.length; i += this.width) {

@@ -1,0 +1,79 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { art, Canvas, frameAt, lerp, mix, Particles, Renderer } from 'tuirndr';
+import { dockshift } from '../examples/dockshift/app.ts';
+
+test('layers clip locally and blits preserve colors, holes and opaque spaces', () => {
+  const icon = art(['a b', ' b '], {
+    a: { char: '@', fg: 'red' },
+    b: { char: ' ', bg: 'blue' },
+  });
+  const c = new Canvas(5, 2).fill(0, 0, 5, 2, '.');
+  c.layer(1, 0, 3, 2, layer => layer.blit(icon, 0, 0).text(2, 1, 'XXX'));
+  assert.equal(c.toString(), '.@. .\n.. X.');
+  assert.equal(c.snapshot()[1].sgr, '\x1b[0;31m');
+  assert.equal(c.snapshot()[3].sgr, '\x1b[0;44m');
+  c.blit(icon, -1, 1, false);
+  assert.equal(c.toString(), '.@. .\n   X.');
+  const overlap = new Canvas(4, 1).text(0, 0, 'ABCD');
+  assert.equal(overlap.blit(overlap, 1, 0).toString(), 'AABC');
+});
+
+test('lines clip, include endpoints, and work in reverse and steep directions', () => {
+  const c = new Canvas(3, 3);
+  c.line(2, 2, 0, 0, 'X').line(1, 1000000, 1, -1000000, '|').line(2, 0, 2, 0, '*');
+  assert.equal(c.toString(), 'X|*\n | \n |X');
+});
+
+test('time and color interpolation clamp at boundaries', () => {
+  assert.equal(lerp(1, 5, 2), 5);
+  assert.equal(mix('#000000', '#ff8040', 0.5), '#804020');
+  assert.equal(mix('#00000a', '#ffffff', -1), '#00000a');
+  assert.throws(() => mix('#abc', '#ffffff', 1));
+  const a = new Canvas(1, 1), b = new Canvas(1, 1);
+  assert.equal(frameAt([a, b], 100, 100), b);
+  assert.equal(frameAt([a, b], 200, 100), a);
+  assert.equal(frameAt([a, b], 200, 100, false), b);
+  assert.throws(() => frameAt([], 20, 100));
+});
+
+test('short-lived particles draw and expire', () => {
+  const layer = new Particles();
+  const c = new Canvas(5, 1);
+  layer.burst(2, 0, 'cyan', 10, 1, 100);
+  assert.equal(layer.count, 10);
+  layer.draw(c);
+  assert.equal(c.toString(), '  *  ');
+  layer.update(101);
+  assert.equal(layer.count, 0);
+});
+
+test('animated opening, gameplay, still mode and bay transitions share the same app', () => {
+  const app = dockshift();
+  const controls = { stop() {}, redraw() {} };
+  const press = (name: string) => app.key!({ name, text: '', ctrl: false, shift: false, meta: false }, controls);
+  const c = new Canvas(100, 30);
+  const r = new Renderer();
+  app.draw(c);
+  assert.match(c.toString(), /START SHIFT/);
+  press('return');
+  app.draw(c);
+  assert.match(c.toString(), /RECEIVING/);
+  r.render(c);
+  app.tick!(150, controls);
+  app.draw(c);
+  assert.ok(r.render(c).length > 0);
+  press('m');
+  app.draw(c);
+  r.render(c);
+  app.tick!(1000, controls);
+  app.draw(c);
+  assert.equal(r.render(c), '');
+  press('m');
+  for (const key of 'wdddaaassddd') press(key);
+  app.draw(c);
+  assert.match(c.toString(), /BAY CLEAR/);
+  press('return');
+  app.draw(c);
+  assert.match(c.toString(), /CROSS TRAFFIC/);
+});
