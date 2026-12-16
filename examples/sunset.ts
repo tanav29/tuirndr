@@ -1,0 +1,38 @@
+import { rgb, run } from 'tuirndr';
+
+let time = 0;
+let paused = false;
+
+run({
+  fps: 24,
+  tick(ms) { if (!paused) time += ms / 1000; },
+  draw(c) {
+    const height = (c.height - 1) * 2;
+    const horizon = Math.floor(height * 0.62);
+    const radius = Math.max(1, Math.min(height, c.width) * 0.16);
+    const sun = c.width * 0.64;
+    c.shader(0, 0, c.width, c.height - 1, (x, y, t) => {
+      const dx = (x - sun) / radius;
+      const dy = (y - horizon) / radius;
+      if (y < horizon) {
+        const altitude = 1 - y / horizon;
+        const glow = Math.exp(-0.6 * (dx * dx + dy * dy));
+        const ridge = 0.23 + 0.13 * Math.sin(x * 0.16) + 0.06 * Math.sin(x * 0.51);
+        if (-dy < ridge) return 0x241e46;
+        if (dx * dx + (dy + 0.85) ** 2 < 1) return rgb(1, 0.98 + dy * -0.03, 0.5 - dy * 0.22);
+        return rgb(1.1 - altitude + glow, 0.18 + 0.52 * (1 - altitude) ** 4 + glow * 0.3,
+          0.4 + 0.35 * Math.sin(altitude * 3));
+      }
+      // Short streaks of reflected sunlight break apart toward the foreground.
+      const wave = Math.sin(y * 7 + t * 2 + Math.sin(x / 4 + y * 3 - t));
+      const light = Math.exp(-((dx + wave * dy * 0.35) ** 2) * 2) * (0.6 + wave * 0.5);
+      const haze = 0.38 * Math.exp(-dy) + 0.08 * wave;
+      return rgb(0.12 + haze + light, 0.09 + 0.45 * haze + light * 0.65, 0.28 + haze * 0.6);
+    }, time);
+    c.center(c.height - 1, 'SUNSET    Space Pause    Q Quit', { fg: '#ffd697' });
+  },
+  key({ name }, app) {
+    if (name === 'space') paused = !paused;
+    if (name === 'q' || name === 'escape') app.stop();
+  },
+});

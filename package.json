@@ -25,6 +25,7 @@
     "typecheck": "tsc --noEmit",
     "prepack": "npm run build",
     "demo": "npm run build --silent && node examples/panel.ts",
+    "sunset": "npm run build --silent && node examples/sunset.ts",
     "play": "npm run build --silent && node examples/dockshift/main.ts",
     "native": "npm run build --silent && npx --yes scriptc@0.6.0 build examples/dockshift/native.ts --no-keep-llvm -o dockshift.exe",
     "test": "npm run build --silent && node --test test/*.test.ts"

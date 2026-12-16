@@ -150,6 +150,22 @@ run({
 - `lerp(a, b, t)` and `mix('#RRGGBB', '#RRGGBB', t)` clamp the blend factor to 0–1.
 - Create `const sparks = new Particles()` once. Call `sparks.burst(x, y, 'yellow')` on an event, `sparks.update(dt)` in `tick` and `sparks.draw(c)` in `draw`. Draw effects before foreground sprites to keep those sprites visible. Burst parameters after color are count, speed in cells per second and lifetime in milliseconds.
 
+## Pixel shaders
+
+Run `npm run sunset` in a UTF-8 truecolor terminal for an animated sunset with rippling water. Space pauses the scene and Q quits.
+
+The rectangle uses cell coordinates. Inside it, the shader sees local pixel coordinates starting at (0, 0), with **two pixels per row**. Each cell uses an upper half block (`▀`) with the upper color in the foreground and the lower color in the background. Transparent text over a shader keeps that lower color.
+
+```ts
+import { Canvas, rgb } from 'tuirndr';
+
+const sky = new Canvas(40, 10);
+sky.shader(0, 0, 40, 10, (x, y, time) =>
+  rgb(x / 39, y / 19, 0.5 + 0.5 * Math.cos(time)), 1.5);
+```
+
+Return a packed color such as `0xff8030` or use `rgb(r, g, b)` with channels clamped to 0–1. The optional last argument passes time in seconds to the callback, defaulting to zero. Clipping skips offscreen pixels without shifting the pattern. The [TUI SDK graphics guide](https://tui-sdk.dev/docs/guides/graphics) inspired this API.
+
 ## Canvas
 
 Create a `new Canvas(width, height)` or draw on the one supplied by `run`. All drawing methods return the canvas for chaining. Coordinates round down. Drawing outside the canvas is clipped.
@@ -164,6 +180,7 @@ Create a `new Canvas(width, height)` or draw on the one supplied by `run`. All d
 | `bar(x, y, width, value, style?)` | Draw a progress bar. The value is clamped to 0–1 and rounded to the nearest cell. Override `filled` and `empty` in the style |
 | `sprite(x, y, rows, style?, transparent?)` | Stamp an array of strings. Spaces are transparent by default. Pass `''` to paint them |
 | `line(x1, y1, x2, y2, char, style?)` | Draw a clipped line including both endpoints |
+| `shader(x, y, width, height, shade, time?)` | Sample an RGB callback twice per visible cell |
 | `blit(source, x, y, transparent = true)` | Copy a canvas. Unstyled spaces are transparent unless the last argument is false |
 | `layer(x, y, width, height, draw)` | Draw into a temporary, clipped canvas and composite it over the destination |
 | `clear(style?)` | Replace the whole canvas with spaces |

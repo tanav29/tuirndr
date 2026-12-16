@@ -9,6 +9,25 @@ const palette = [
 /** ANSI name, 'default', palette index (0–255), or six-digit #RRGGBB. */
 export type Color = (typeof palette)[number] | 'default' | number | `#${string}`;
 export type Background = Color | 'transparent';
+/** Local pixel coordinates, time in seconds, and a packed 0xRRGGBB result. */
+export type Shader = (x: number, y: number, time: number) => number;
+
+function channel(value: number): number {
+  return Math.round(255 * Math.max(0, Math.min(1, value)));
+}
+
+/** Pack three normalized color channels into a shader color. */
+export function rgb(red: number, green: number, blue: number): number {
+  return (channel(red) << 16) | (channel(green) << 8) | channel(blue);
+}
+
+function channels(color: number): string {
+  if (!Number.isInteger(color) || color < 0 || color > 0xffffff) {
+    throw new RangeError('Expected a packed RGB color (0x000000 to 0xffffff)');
+  }
+  return `${color >> 16};${(color >> 8) & 255};${color & 255}`;
+}
+
 export interface Style {
   fg?: Color;
   /** 'transparent' keeps each destination background. Omit to use the terminal default. */
@@ -39,7 +58,7 @@ function colorCode(color: Color, background: boolean): string {
     if (Number.isInteger(color) && color >= 0 && color <= 255) return `${base + 8};5;${color}`;
   } else if (/^#[\da-f]{6}$/i.test(color)) {
     const rgb = Number.parseInt(color.slice(1), 16);
-    return `${base + 8};2;${rgb >> 16};${(rgb >> 8) & 255};${rgb & 255}`;
+    return `${base + 8};2;${channels(rgb)}`;
   } else {
     const index = (palette as readonly string[]).indexOf(color);
     if (index !== -1) return String(base + index % 8 + (index >= 8 ? 60 : 0));
@@ -212,6 +231,26 @@ export class Canvas {
     const filled = Math.round(width * Math.max(0, Math.min(1, value)));
     return this.fill(x, y, filled, 1, style.filled ?? ascii.bar.filled, style)
                .fill(x + filled, y, width - filled, 1, style.empty ?? ascii.bar.empty, style);
+  }
+
+  /** Paint two vertically stacked RGB pixels per cell. The rectangle is in cells. */
+  shader(x: number, y: number, width: number, height: number, shade: Shader, time = 0): this {
+    x = Math.floor(x);
+    y = Math.floor(y);
+    const right = Math.min(this.width, x + Math.floor(width));
+    const bottom = Math.min(this.height, y + Math.floor(height));
+    for (let row = Math.max(0, y); row < bottom; row++) {
+      const py = (row - y) * 2;
+      for (let col = Math.max(0, x); col < right; col++) {
+        const top = shade(col - x, py, time);
+        const lower = shade(col - x, py + 1, time);
+        const sgr = `\x1b[0;38;2;${channels(top)};48;2;${channels(lower)}m`;
+        this.#cells[row * this.width + col] = {
+          char: '\u2580', sgr, bg: `#${lower.toString(16).padStart(6, '0')}`,
+        };
+      }
+    }
+    return this;
   }
 
   /** Read the cells in row order. Later draws leave this snapshot intact. */
