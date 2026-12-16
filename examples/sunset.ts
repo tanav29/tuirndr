@@ -1,6 +1,8 @@
 import { rgb, run, Spring } from 'tuirndr';
 
 const position = new Spring(0.64, 1.5);
+const size = new Spring(0.16);
+let width = 1;
 let time = 0;
 let paused = false;
 
@@ -8,12 +10,14 @@ run({
   fps: 24,
   tick(ms) {
     position.update(ms);
+    size.update(ms);
     if (!paused) time += ms / 1000;
   },
   draw(c) {
+    width = c.width;
     const height = (c.height - 1) * 2;
     const horizon = Math.floor(height * 0.62);
-    const radius = Math.max(1, Math.min(height, c.width) * 0.16);
+    const radius = Math.max(1, Math.min(height, c.width) * size.value);
     const sun = c.width * position.value;
     c.shader(0, 0, c.width, c.height - 1, (x, y, t) => {
       const dx = (x - sun) / radius;
@@ -33,7 +37,15 @@ run({
       const haze = 0.38 * Math.exp(-dy) + 0.08 * wave;
       return rgb(0.12 + haze + light, 0.09 + 0.45 * haze + light * 0.65, 0.28 + haze * 0.6);
     }, time);
-    c.center(c.height - 1, 'SUNSET    < > Move sun    Space Pause waves    Q Quit', { fg: '#ffd697' });
+    const help = c.width >= 65 ? 'SUNSET    Drag or < > Move    Wheel Size    Space Pause    Q Quit' : 'Drag / arrows    Q Quit';
+    c.center(c.height - 1, help, { fg: '#ffd697' });
+  },
+  mouse({ action, button, x }) {
+    if (button === 'left' && (action === 'down' || action === 'drag')) {
+      position.to(Math.min(1, (x + 0.5) / width));
+    }
+    if (button === 'wheelUp') size.to(Math.min(0.27, size.target + 0.02));
+    if (button === 'wheelDown') size.to(Math.max(0.06, size.target - 0.02));
   },
   key({ name }, app) {
     if (name === 'left') position.to(Math.max(0, position.target - 0.1));

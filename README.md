@@ -114,6 +114,36 @@ run({
 - Add `tick(elapsedMs, controls)` to update and redraw on a timer. Set `fps` to change the default of 30 updates per second. Without `tick` there is no timer.
 - `run` returns the same controls object passed to the callbacks. Use `redraw()` for external updates and `stop()` to restore the terminal. Keep drawing and key handlers synchronous.
 
+### Mouse controls in Node
+
+Add a `mouse` callback to `run` to enable [mouse input](https://tui-sdk.dev/docs/concepts/input) in terminals with SGR mouse reporting. While tracking is active, use your terminal's selection modifier to select text. Stopping the app disables tracking. Leave the callback out to keep the terminal's usual behavior.
+
+```ts
+import { run } from 'tuirndr';
+
+let x = 0, y = 0;
+run({
+  draw(c) { c.put(x, y, '@', { fg: 'cyan' }); },
+  mouse(event) {
+    if (event.button === 'left' && (event.action === 'down' || event.action === 'drag')) {
+      x = event.x;
+      y = event.y;
+    }
+  },
+  key({ name }, app) { if (name === 'q') app.stop(); },
+});
+```
+
+`mouse(event, controls)` triggers a redraw like `key`. The exported `MouseEvent` includes zero-based cell coordinates `x` and `y`, modifiers `shift`, `ctrl` and `meta`, and these fields.
+
+| Action | Button |
+| --- | --- |
+| `down`, `up`, `drag` | `left`, `middle`, `right` |
+| `move` | `none` |
+| `wheel` | `wheelUp`, `wheelDown`, `wheelLeft`, `wheelRight` |
+
+The `tuirndr/scriptc` adapter supports keyboard input only.
+
 ## Compose a moving scene
 
 Create artwork once, then position it each frame. The layer callback receives a canvas with its own origin and bounds. The ship can fly across the edge without overwriting the surrounding border.
@@ -172,7 +202,7 @@ run({
 
 ## Pixel shaders
 
-Run `npm run sunset` in a UTF-8 truecolor terminal for an animated sunset with rippling water. The left and right arrows move the sun, Space pauses the waves and Q quits.
+Run `npm run sunset` in a UTF-8 truecolor terminal for an animated sunset with rippling water. Drag or use the left and right arrows to move the sun. The wheel changes its size, Space pauses the waves and Q quits.
 
 The rectangle uses cell coordinates. Inside it, the shader sees local pixel coordinates starting at (0, 0), with **two pixels per row**. Each cell uses an upper half block (`▀`) with the upper color in the foreground and the lower color in the background. Transparent text over a shader keeps that lower color.
 

@@ -2,7 +2,13 @@ import { emitKeypressEvents, type Key as ReadlineKey } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import { Canvas } from './canvas.js';
 import { Renderer } from './renderer.js';
-import type { App, Controls } from './app.js';
+import type { App as BaseApp, Controls } from './app.js';
+import { MouseDecoder, mouseOff, mouseOn, type MouseEvent } from './mouse.js';
+
+export interface App extends BaseApp {
+  /** Opt into terminal mouse tracking for the lifetime of this app. */
+  mouse?(event: MouseEvent, controls: Controls): void;
+}
 
 let active = false;
 
@@ -20,7 +26,11 @@ export function run(app: App): Controls {
   const wasFlowing = stdin.readableFlowing;
   const renderer = new Renderer();
   // Isolate readline's decoder so it can be removed without touching other listeners.
-  const decoder = new PassThrough();
+  const capture = !!app.mouse;
+  const decoder = capture ? new MouseDecoder(event => guarded(() => {
+    app.mouse?.(event, controls);
+    redraw();
+  })) : new PassThrough();
   let canvas: Canvas;
   let pending: NodeJS.Immediate | undefined;
   let interval: NodeJS.Timeout | undefined;
@@ -44,7 +54,7 @@ export function run(app: App): Controls {
     try {
       stdin.setRawMode(wasRaw);
     } finally {
-      stdout.write('\x1b[0m\x1b[?25h\x1b[?1049l');
+      stdout.write((capture ? mouseOff : '') + '\x1b[0m\x1b[?25h\x1b[?1049l');
     }
   }
 
@@ -96,7 +106,7 @@ export function run(app: App): Controls {
     process.once('SIGINT', interrupt);
     process.once('SIGTERM', terminate);
     stdout.on('resize', redraw);
-    stdout.write('\x1b[?1049h\x1b[?25l');
+    stdout.write('\x1b[?1049h\x1b[?25l' + (capture ? mouseOn : ''));
     emitKeypressEvents(decoder);
     decoder.on('keypress', (text: string | undefined, key: ReadlineKey) => {
       if (stopped) return;
