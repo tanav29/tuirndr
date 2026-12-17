@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import { emitKeypressEvents } from 'node:readline';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { run, type MouseEvent } from 'tuirndr';
 import { MouseDecoder, mouseOff, mouseOn } from '../src/mouse.ts';
 
@@ -71,6 +72,46 @@ test('run enables tracking only on request and restores the terminal on stop', (
     } finally {
       app.stop();
     }
+  } finally {
+    Object.defineProperty(process, 'stdin', stdin);
+    Object.defineProperty(process, 'stdout', stdout);
+  }
+});
+
+test('run coalesces redraws under output pressure and removes pending drain handlers', async () => {
+  const input = Object.assign(new PassThrough(), {
+    isTTY: true, isRaw: false, setRawMode(value: boolean) { this.isRaw = value; },
+  });
+  const output = Object.assign(new PassThrough(), { isTTY: true, columns: 20, rows: 5 });
+  let blocked = true;
+  Object.defineProperty(output, 'writableNeedDrain', { get: () => blocked });
+  const stdin = Object.getOwnPropertyDescriptor(process, 'stdin')!;
+  const stdout = Object.getOwnPropertyDescriptor(process, 'stdout')!;
+  const widths: number[] = [];
+  try {
+    Object.defineProperty(process, 'stdin', { value: input, configurable: true });
+    Object.defineProperty(process, 'stdout', { value: output, configurable: true });
+    const app = run({ draw(c) { widths.push(c.width); } });
+    try {
+      await nextTurn();
+      app.redraw();
+      output.columns = 42;
+      output.emit('resize');
+      await nextTurn();
+      assert.deepEqual(widths, []);
+      assert.equal(output.listenerCount('drain'), 1);
+      blocked = false;
+      output.emit('drain');
+      await nextTurn();
+      assert.deepEqual(widths, [42]);
+      blocked = true;
+      app.redraw();
+      await nextTurn();
+      assert.equal(output.listenerCount('drain'), 1);
+    } finally {
+      app.stop();
+    }
+    assert.equal(output.listenerCount('drain'), 0);
   } finally {
     Object.defineProperty(process, 'stdin', stdin);
     Object.defineProperty(process, 'stdout', stdout);

@@ -1,12 +1,12 @@
 # tuirndr
 
-Draw colored ASCII in an ANSI terminal with Node.js 24+. The package includes TypeScript declarations and has zero runtime dependencies.
+Draw colored ASCII, truecolor graphics and interactive dashboards in an ANSI terminal with Node.js 24+. The package includes TypeScript declarations and has zero runtime dependencies.
 
 ## Quick start
 
 From this checkout, run `npm ci` once, then `npm run demo` to try the [audio panel](examples/panel.ts). Use the left and right arrows to adjust the meter, M to toggle mute and Q to quit. The demo keeps its own state and leaves your system volume alone.
 
-To use the library in another project, run `npm pack` here, then `npm install /path/to/tuirndr-0.1.0.tgz` in that project. Save this example as `panel.mts` and run `node panel.mts`.
+To use the library in another project, run `npm pack` here, then `npm install /path/to/tuirndr-0.2.0.tgz` in that project. Save this example as `panel.mts` and run `node panel.mts`.
 
 ```ts
 import { ascii, run, type Style } from 'tuirndr';
@@ -27,6 +27,16 @@ run({
 ```
 
 For JavaScript, remove `, type Style` and `: Style` and save the file as `panel.mjs`.
+
+### Run the service dashboard
+
+Run `npm run dashboard` from this checkout in an interactive truecolor terminal. The [dashboard](examples/dashboard/app.ts) uses a [local traffic simulation](examples/dashboard/model.ts) and starts with a minute of samples. It makes no network calls.
+
+- Hover over **Edge requests** to inspect a time, request rate and cache hit rate. The cursor moves automatically until you move the mouse. Hover over **Requests by hour** to inspect a two-hour bucket.
+- Press **Space** to pause or resume. **Tab** and **Shift+Tab** switch views. You can also click the tabs on wide terminals. **Q** or **Esc** exits.
+- **Logs** samples the chart once a second. **Deployments** shows the build history. **Firewall** previews how many requests a simulated 1,600 req/s limit would block.
+
+The compact view needs 40 columns and 21 rows. At 80×24 you get two metrics and the main chart. Try 150×36 or larger for all panels, or 187×44 to see the full week and deployment messages.
 
 ### Transparent backgrounds
 
@@ -144,6 +154,34 @@ run({
 
 The `tuirndr/scriptc` adapter supports keyboard input only.
 
+## Animated views and charts
+
+The Node entry point exports `frameApp` for views that need elapsed time, a pointer and a layout that follows the terminal size. It returns an ordinary app for `run`.
+
+```ts
+import { frameApp, PixelBuffer, run, split } from 'tuirndr';
+
+run(frameApp({
+  fps: 30,
+  mouse: true,
+  view({ canvas, rect, time, pointer }) {
+    const [header, plot] = split(rect, 'rows', [1, -1]);
+    canvas.label(0, 0, '● Traffic   Q quits', { fg: '#52a8ff' }, header);
+    if (!plot.rows) return;
+    const pixels = new PixelBuffer(plot.columns, plot.rows).clear(0x0a0a0a);
+    pixels.area({ ...plot, y: 0 }, x => 0.5 + 0.3 * Math.sin(x / 8 + time / 500), 0x52a8ff);
+    pixels.draw(canvas, plot.x, plot.y);
+    if (pointer.y >= plot.y) canvas.label(pointer.x, pointer.y, '●', { bg: 'transparent' }, plot);
+  },
+  key({ name }, app) { if (name === 'q') app.stop(); },
+}));
+```
+
+- `Frame` supplies `canvas`, `rect`, animation `time` and `delta` in milliseconds, measured `fps` and `pointer`. The pointer starts at `(-1, -1)`. Set `mouse: true` for tracking or supply a mouse callback to handle clicks too. Input can redraw with zero delta. If output falls behind, ticks accumulate until the next draw.
+- A `Rect` has `x`, `y`, `columns` and `rows` in cells. `split(rect, 'columns' | 'rows', sizes, gap = 0)` reserves fixed sizes and distributes free space by negative weights. For example, `[20, -2, -1]` gives the first part 20 cells and divides the rest 2 to 1. Oversized parts clip at the parent edge and can have zero size.
+- `new PixelBuffer(columns, rows)` creates a black layer. Its `width` and `height` are in pixels, with two vertical pixels per cell. Use `clear(color?)`, `dot(x, y, color, alpha = 1)`, `fill(x, y, width, height, color)` and `get(x, y)` with packed `0xRRGGBB` colors. `blend(from, to, fraction)` interpolates packed colors and `hex(color)` converts one for a text style.
+- `area(rect, sample, color, opacity = 0.4, fade = 0)` draws a gradient in a local **cell** rectangle. The callback receives a zero-based column and returns a height from 0 to 1. Set `fade` to the number of leading columns to fade in. Layer multiple series from tallest to shortest. `draw(canvas, x = 0, y = 0)` paints the pixels at a cell offset, then the outlines at eighth-cell resolution. Draw labels last. Reuse the buffer with `clear()` to reset pixels and outlines.
+
 ## Compose a moving scene
 
 Create artwork once, then position it each frame. The layer callback receives a canvas with its own origin and bounds. The ship can fly across the edge without overwriting the surrounding border.
@@ -246,6 +284,7 @@ Create a `new Canvas(width, height)` or draw on the one supplied by `run`. All d
 | --- | --- |
 | `put(x, y, char, style?)` | Set one cell |
 | `text(x, y, text, style?)` | Draw text, starting each new line at x |
+| `label(x, y, text, style?, clip?)` | Draw a single line with chart symbols, optionally clipped to a `Rect`. Use `truncate(text, columns)` for an ellipsis |
 | `center(y, text, style?)` | Center each line horizontally |
 | `fill(x, y, width, height, char?, style?)` | Paint a rectangle, using spaces by default |
 | `box(x, y, width, height, style?)` | Outline a rectangle. Set `border` and `title` in the style. Titles fit between the corners with a space on each side and disappear below five columns |
@@ -260,7 +299,7 @@ Create a `new Canvas(width, height)` or draw on the one supplied by `run`. All d
 | `snapshot()` | Return cells in row order with `char`, ANSI style `sgr` and `bg` |
 | `toString()` | Return plain rows of text for snapshots or tests |
 
-A style accepts `fg`, `bg`, `bold`, `dim`, `underline` and `inverse`. Colors can be `'default'`, any of the 16 ANSI names (`'red'`, `'brightRed'`, etc.), palette indexes 0–255, or `'#RRGGBB'`. RGB fidelity depends on the terminal. Non-ASCII characters and control bytes become `?` to keep cell positions predictable.
+A style accepts `fg`, `bg`, `bold`, `dim`, `underline` and `inverse`. Colors can be `'default'`, any of the 16 ANSI names (`'red'`, `'brightRed'`, etc.), palette indexes 0–255, or `'#RRGGBB'`. RGB fidelity depends on the terminal. ASCII methods replace non-ASCII characters and control bytes with `?`. The `label` method also accepts box drawing, block elements and `·…↑↓←→▲▼●○✕`. It assumes each symbol occupies one terminal cell.
 
 ## Render manually
 
@@ -298,7 +337,7 @@ The script builds the library and runs `npx --yes scriptc@0.6.0 build examples/d
 1. In this checkout, run `npm pack`. In a separate project install the resulting tarball, adjusting the path below. Copy the supplied TypeScript sources into a dedicated directory. Repeat the copy when updating tuirndr.
 
 ```powershell
-npm install C:\path\to\tuirndr-0.1.0.tgz
+npm install C:\path\to\tuirndr-0.2.0.tgz
 node -e "require('node:fs').cpSync('node_modules/tuirndr/src','vendor/tuirndr',{recursive:true})"
 ```
 

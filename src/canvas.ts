@@ -1,4 +1,5 @@
 import { ascii, type Border } from './ascii.js';
+import type { Rect } from './layout.js';
 
 const palette = [
   'black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white',
@@ -213,6 +214,28 @@ export class Canvas {
     return this.sprite(x, y, value.split(/\r?\n/), style, '');
   }
 
+  /** One line of ASCII, box drawing, block elements and common chart symbols. */
+  label(x: number, y: number, value: string, style: Style = {}, clip?: Rect): this {
+    x = Math.floor(x);
+    y = Math.floor(y);
+    if (y < 0 || y >= this.height || (clip && (y < clip.y || y >= clip.y + clip.rows))) return this;
+    const left = clip ? Math.max(0, clip.x) : 0;
+    const right = clip ? Math.min(this.width, clip.x + clip.columns) : this.width;
+    const sgr = attributes(style);
+    const bg = style.bg ?? 'default';
+    for (const symbol of value) {
+      if (x >= right) break;
+      if (x >= left) {
+        const char = (symbol >= '─' && symbol <= '▟') || '·…↑↓←→▲▼●○✕'.includes(symbol)
+          ? symbol : printable(symbol);
+        const i = y * this.width + x;
+        this.#cells[i] = over({ char, sgr, bg }, this.#cells[i]);
+      }
+      x++;
+    }
+    return this;
+  }
+
   /** Center each line horizontally, beginning at row y. */
   center(y: number, value: string, style: Style = {}): this {
     for (const line of value.split(/\r?\n/)) {
@@ -283,12 +306,19 @@ export class Canvas {
     y = Math.floor(y);
     const right = Math.min(this.width, x + Math.floor(width));
     const bottom = Math.min(this.height, y + Math.floor(height));
+    let previous: Cell | undefined;
+    let lastLower: number | undefined;
     for (let row = Math.max(0, y); row < bottom; row++) {
       const py = (row - y) * 2;
       for (let col = Math.max(0, x); col < right; col++) {
         const top = shade(col - x, py, time);
         const lower = shade(col - x, py + 1, time);
-        this.#cells[row * this.width + col] = pixelPair(top, lower);
+        // Flat panel backgrounds often span thousands of consecutive pixels.
+        if (!previous || previous.pixel !== top || lastLower !== lower) {
+          previous = pixelPair(top, lower);
+          lastLower = lower;
+        }
+        this.#cells[row * this.width + col] = previous;
       }
     }
     return this;

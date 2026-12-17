@@ -1,7 +1,7 @@
 {
   "name": "tuirndr",
-  "version": "0.1.0",
-  "description": "Zero-dependency ASCII canvas, ANSI renderer and keyboard loop for Node.js terminals",
+  "version": "0.2.0",
+  "description": "Zero-dependency terminal canvas, truecolor charts, layout and interactive apps for Node.js",
   "type": "module",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -25,6 +25,7 @@
     "typecheck": "tsc --noEmit",
     "prepack": "npm run build",
     "demo": "npm run build --silent && node examples/panel.ts",
+    "dashboard": "npm run build --silent && node examples/dashboard/main.ts",
     "sunset": "npm run build --silent && node examples/sunset.ts",
     "play": "npm run build --silent && node examples/dockshift/main.ts",
     "native": "npm run build --silent && npx --yes scriptc@0.6.0 build examples/dockshift/native.ts --no-keep-llvm -o dockshift.exe",

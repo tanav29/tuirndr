@@ -35,6 +35,7 @@ export function run(app: App): Controls {
   let pending: NodeJS.Immediate | undefined;
   let interval: NodeJS.Timeout | undefined;
   let stopped = false;
+  let draining = false;
   const controls = { stop, redraw };
 
   function stop() {
@@ -47,6 +48,7 @@ export function run(app: App): Controls {
     process.off('SIGINT', interrupt);
     process.off('SIGTERM', terminate);
     stdout.off('resize', redraw);
+    stdout.off('drain', onDrain);
     stdin.unpipe(decoder);
     decoder.destroy();
     if (wasFlowing) stdin.resume();
@@ -78,11 +80,22 @@ export function run(app: App): Controls {
     }
   }
 
+  function onDrain() {
+    draining = false;
+    redraw();
+  }
+
   function redraw() {
-    if (stopped || pending) return;
+    if (stopped || pending || draining) return;
     pending = setImmediate(() => {
       pending = undefined;
       guarded(() => {
+        // Keep input and timers running, but coalesce paints on slow terminals.
+        if (stdout.writableNeedDrain) {
+          draining = true;
+          stdout.once('drain', onDrain);
+          return;
+        }
         const { columns, rows } = stdout;
         if (!columns || !rows) return;
         if (!canvas || canvas.width !== columns || canvas.height !== rows) {
