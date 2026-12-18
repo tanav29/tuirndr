@@ -26,6 +26,7 @@
     "prepack": "npm run build",
     "demo": "npm run build --silent && node examples/panel.ts",
     "dashboard": "npm run build --silent && node examples/dashboard/main.ts",
+    "btop": "npm run build --silent && node examples/btop/main.ts",
     "sunset": "npm run build --silent && node examples/sunset.ts",
     "sort": "npm run build --silent && node examples/sort-lab.ts",
     "play": "npm run build --silent && node examples/dockshift/main.ts",

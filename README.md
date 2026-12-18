@@ -44,6 +44,25 @@ Run `npm run dashboard` from this checkout in an interactive truecolor terminal.
 
 The compact view needs 40 columns and 21 rows. At 80×24 you get two metrics and the main chart. Try 150×36 or larger for all panels, or 187×44 to see the full week and deployment messages.
 
+### Run the system monitor
+
+Run `npm run btop` in an interactive truecolor terminal with Node.js 24+. The [btop·x example](examples/btop/app.ts) reads live CPU, memory, network, disk and process data from your operating system with no extra packages. On Windows it polls PowerShell and .NET in the background; on Linux and macOS it uses `ps`, `/proc/net/dev` or `netstat`, and `df`. The monitor stops its background work when you quit.
+
+| Key | Action |
+| --- | --- |
+| Q or Escape | Quit |
+| Space | Pause or resume data sampling. The animation keeps running while paused |
+| Tab or T | Cycle themes: Neon, Sunset, Ocean, Matrix, Candy. Shift+Tab steps back |
+| C, M, P, N | Sort processes by CPU, memory, PID or name |
+| Up / Down, J / K | Select a process |
+| PageUp / PageDown | Move one screen of processes |
+| Mouse wheel / click | Scroll the selection or pick a process row |
+| Pointer over the CPU chart | Show the historical value and time offset |
+
+The layout adapts to the terminal size. At 60×22 you get CPU, memory, network and the process list; from 80×24 the process table adds CPU bars; at 96×26 and larger the **System** panel adds disks, host details and network totals. Below 60×22 the monitor asks you to resize. History charts hold 90 seconds of samples.
+
+The example is split into [collection](examples/btop/collect.ts), [themes](examples/btop/theme.ts), [paint helpers](examples/btop/paint.ts), [panel views](examples/btop/view.ts), and [input handling](examples/btop/app.ts). `btop()` accepts any `Monitor`, which is how the tests run it with a deterministic fake sampler.
+
 ### Transparent backgrounds
 
 `bg: 'transparent'` changes the character and its text attributes while keeping **each cell's background**. Draw the background first. Text can cross a gradient or a selection highlight without having to calculate those colors again.
