@@ -2,6 +2,12 @@
 
 Draw colored ASCII, truecolor graphics and interactive dashboards in an ANSI terminal with Node.js 24+. The package includes TypeScript declarations and has zero runtime dependencies.
 
+## Examples in action
+
+![Four terminal demos in a 2×2 grid. Top row shows Service Dashboard and Sunset. Bottom row shows Dockshift and Sort Lab.](docs/media/examples.gif)
+
+[Watch the full-resolution MP4](docs/media/examples.mp4)
+
 ## Quick start
 
 From this checkout, run `npm ci` once, then `npm run demo` to try the [audio panel](examples/panel.ts). Use the left and right arrows to adjust the meter, M to toggle mute and Q to quit. The demo keeps its own state and leaves your system volume alone.
@@ -86,6 +92,19 @@ Push the amber crates onto the green docks. You can push one crate at a time. Ea
 | Q or Escape | Quit |
 
 The example separates [game rules](examples/dockshift/game.ts), [drawing](examples/dockshift/view.ts), [animation](examples/dockshift/scene.ts), and [input](examples/dockshift/app.ts).
+
+## Run Sort Lab
+
+Run `npm run sort` in a truecolor terminal with at least 40 columns and 15 rows. [Sort Lab](examples/sort-lab.ts) visualizes insertion and selection sort on the same set of values. It counts comparisons and swaps and highlights the pair involved in each step.
+
+| Key | Action |
+| --- | --- |
+| Space | Run or pause. Run again after completion to replay |
+| Enter | Pause and advance one step |
+| Tab | Switch algorithms and restore the starting order |
+| Left / Right | Adjust playback speed |
+| N / R | Shuffle the values or reset to the current shuffle |
+| Q / Escape | Quit |
 
 ## Draw one character
 

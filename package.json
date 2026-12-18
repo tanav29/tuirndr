@@ -27,6 +27,7 @@
     "demo": "npm run build --silent && node examples/panel.ts",
     "dashboard": "npm run build --silent && node examples/dashboard/main.ts",
     "sunset": "npm run build --silent && node examples/sunset.ts",
+    "sort": "npm run build --silent && node examples/sort-lab.ts",
     "play": "npm run build --silent && node examples/dockshift/main.ts",
     "native": "npm run build --silent && npx --yes scriptc@0.6.0 build examples/dockshift/native.ts --no-keep-llvm -o dockshift.exe",
     "test": "npm run build --silent && node --test test/*.test.ts"
